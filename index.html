@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Resume Tracker AI — ATS Resume Builder</title>
+
+<!-- Typography -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+
+<!-- Document parsers: pdf.js for PDF text extraction, mammoth for DOCX -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+
+<style>
+/* ================================================================
+   THEME TOKENS
+   Light and dark palettes share the same token names; the
+   [data-theme] attribute on <html> switches the values.
+   ================================================================ */
+:root{
+  --ink:#15181c;            /* primary text */
+  --ink-soft:#4a5158;       /* secondary text */
+  --bg:#edf0ee;             /* page background */
+  --card:#ffffff;           /* panel background */
+  --card-deep:#e4e8e5;      /* recessed area behind the resume sheet */
+  --line:#d8ddd9;           /* hairline borders */
+  --field:#fff3c4;          /* "yellow box" input fill */
+  --field-focus:#fffae2;
+  --field-ph:#9a8d4e;       /* placeholder in yellow boxes */
+  --marker:#ffd84d;         /* highlighter accent */
+  --header-bg:#15181c;      /* header strip */
+  --header-fg:#f4f6f4;
+  --header-soft:#aeb6b1;
+  --teal:#0b5e59;           /* primary action */
+  --teal-dark:#08443f;
+  --teal-soft:#e3edec;      /* ghost-button hover */
+  --green:#2c7a4b; --green-bg:#e2f0e7;
+  --amber:#b78410; --amber-bg:#f7ecd2;
+  --red:#c84b31;   --red-bg:#f6e2dc;
+  --sheet:#ffffff;          /* resume "paper" */
+  --shadow:0 2px 10px rgba(20,25,22,.08);
+  --tab-on-bg:#15181c; --tab-on-fg:#ffd84d;
+  --mono:'IBM Plex Mono',ui-monospace,monospace;
+  --disp:'Space Grotesk',sans-serif;
+  --body:'Inter',system-ui,sans-serif;
+}
+[data-theme="dark"]{
+  --ink:#e8ebe9;
+  --ink-soft:#9aa6a3;
+  --bg:#101415;
+  --card:#1a2022;
+  --card-deep:#0c0f10;
+  --line:#2c3538;
+  --field:#26261a;          /* yellow boxes go dim-amber in the dark */
+  --field-focus:#2e2c1c;
+  --field-ph:#8d834f;
+  --marker:#ffd84d;
+  --header-bg:#0a0d0e;
+  --header-fg:#eef1ef;
+  --header-soft:#8d9794;
+  --teal:#3aa79b;           /* lighter teal for dark-mode contrast */
+  --teal-dark:#55c2b6;
+  --teal-soft:#1c2e2c;
+  --green:#5fc488; --green-bg:#19301f;
+  --amber:#e3b13a; --amber-bg:#332a12;
+  --red:#ef8a6e;   --red-bg:#371d15;
+  --sheet:#202729;          /* paper darkens but stays distinct from bg */
+  --shadow:0 2px 14px rgba(0,0,0,.45);
+  --tab-on-bg:#ffd84d; --tab-on-fg:#15181c;
+}
+
+/* ================================================================
+   BASE
+   ================================================================ */
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{font-family:var(--body);background:var(--bg);color:var(--ink);line-height:1.55;font-size:15px;transition:background .25s,color .25s}
+::selection{background:var(--marker);color:#15181c}
+
+/* ================================================================
+   HEADER — logo, tagline, theme toggle
+   ================================================================ */
+header{background:var(--header-bg);color:var(--header-fg);padding:20px 28px;border-bottom:5px solid var(--marker)}
+.head-inner{max-width:1240px;margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:18px;flex-wrap:wrap}
+.brand-lockup{display:flex;align-items:center;gap:14px}
+.logo{flex:none;display:block}
+.brand{font-family:var(--disp);font-weight:700;font-size:24px;letter-spacing:-.02em}
+.brand .dot{color:var(--marker)}
+.tag{font-family:var(--mono);font-size:11.5px;color:var(--header-soft);margin-top:2px}
+
+/* theme toggle switch */
+.theme-toggle{display:flex;align-items:center;gap:9px;background:transparent;border:1px solid #3a4346;border-radius:30px;padding:6px 12px;color:var(--header-soft);font-family:var(--mono);font-size:11px;cursor:pointer;transition:border-color .15s}
+.theme-toggle:hover{border-color:var(--marker);color:var(--header-fg)}
+.theme-toggle:focus-visible{outline:3px solid var(--marker);outline-offset:2px}
+.switch{width:34px;height:18px;border-radius:10px;background:#3a4346;position:relative;flex:none;transition:background .2s}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:var(--marker);transition:transform .2s}
+[data-theme="dark"] .switch::after{transform:translateX(16px)}
+
+/* ================================================================
+   LAYOUT
+   ================================================================ */
+main{max-width:1240px;margin:0 auto;padding:28px 28px 64px}
+.grid{display:grid;grid-template-columns:minmax(360px,5fr) minmax(420px,7fr);gap:26px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+
+/* ================================================================
+   STEP CARDS (the three yellow boxes)
+   ================================================================ */
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;transition:background .25s,border-color .25s}
+.step{margin-bottom:18px}
+.step-head{display:flex;align-items:center;gap:12px;padding:14px 16px 10px}
+.step-num{font-family:var(--disp);font-weight:700;font-size:15px;width:30px;height:30px;border-radius:50%;background:var(--ink);color:var(--marker);display:flex;align-items:center;justify-content:center;flex:none}
+[data-theme="dark"] .step-num{background:var(--marker);color:#15181c}
+.step-title{font-family:var(--disp);font-weight:600;font-size:16px}
+.step-title em{font-style:normal;background:linear-gradient(transparent 55%, var(--marker) 55%, var(--marker) 92%, transparent 92%);padding:0 2px}
+[data-theme="dark"] .step-title em{background:linear-gradient(transparent 60%, rgba(255,216,77,.32) 60%, rgba(255,216,77,.32) 95%, transparent 95%)}
+.step-sub{font-size:12.5px;color:var(--ink-soft);padding:0 16px 10px 58px}
+textarea{width:100%;border:none;border-top:1px dashed var(--line);background:var(--field);font-family:var(--mono);font-size:12.5px;line-height:1.6;padding:14px 16px;min-height:120px;resize:vertical;color:var(--ink);transition:background .25s}
+textarea:focus{outline:3px solid var(--marker);outline-offset:-3px;background:var(--field-focus)}
+textarea::placeholder{color:var(--field-ph)}
+
+/* ---- intake rows: drop zone + URL inputs ---- */
+.intake{padding:0 16px 12px;display:flex;flex-direction:column;gap:10px}
+.dropzone{border:2px dashed var(--line);border-radius:8px;padding:16px 14px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.dropzone:hover,.dropzone:focus-visible{border-color:var(--teal)}
+.dropzone:focus-visible{outline:3px solid var(--marker);outline-offset:2px}
+.dropzone.dragging{border-color:var(--teal);background:var(--teal-soft)}
+.dz-icon{display:block;margin:0 auto 6px}
+.dz-main{font-family:var(--disp);font-weight:600;font-size:13.5px}
+.dz-sub{font-family:var(--mono);font-size:10.5px;color:var(--ink-soft);margin-top:3px}
+.dz-file{font-family:var(--mono);font-size:11px;margin-top:7px;color:var(--teal);word-break:break-all}
+.dz-file.err{color:var(--red)}
+
+.url-row{display:flex;gap:8px}
+input[type="url"]{flex:1;min-width:0;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);font-family:var(--mono);font-size:12px;padding:9px 12px;transition:border-color .15s,background .25s}
+input[type="url"]:focus{outline:3px solid var(--marker);outline-offset:-1px}
+input[type="url"]::placeholder{color:var(--ink-soft)}
+
+.or-rule{display:flex;align-items:center;gap:10px;font-family:var(--mono);font-size:10px;letter-spacing:.12em;color:var(--ink-soft)}
+.or-rule::before,.or-rule::after{content:"";flex:1;height:1px;background:var(--line)}
+
+/* ================================================================
+   BUTTONS
+   ================================================================ */
+button{font-family:var(--disp);font-weight:600;cursor:pointer;border:none;border-radius:8px}
+button:focus-visible{outline:3px solid var(--marker);outline-offset:2px}
+.btn-main{background:var(--teal);color:#fff;font-size:15.5px;padding:13px 26px;transition:background .15s}
+[data-theme="dark"] .btn-main{color:#0c1110}
+.btn-main:hover{background:var(--teal-dark)}
+.btn-main:disabled{background:var(--ink-soft);cursor:wait}
+.btn-ghost{background:transparent;color:var(--teal);border:1.5px solid var(--teal);font-size:12.5px;padding:7px 13px;white-space:nowrap}
+.btn-ghost:hover{background:var(--teal-soft)}
+.btn-ghost:disabled{opacity:.5;cursor:wait}
+.gen-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.status-msg{font-family:var(--mono);font-size:12px;color:var(--ink-soft)}
+.status-msg.err{color:var(--red)}
+
+/* ================================================================
+   OUTPUT PANEL — tabs, sheet, STAR stories, gaps & tips
+   ================================================================ */
+.out-head{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--line);gap:10px;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tab{background:transparent;color:var(--ink-soft);font-size:13px;padding:7px 12px;border-radius:6px}
+.tab[aria-selected="true"]{background:var(--tab-on-bg);color:var(--tab-on-fg)}
+.out-actions{display:flex;gap:6px}
+
+.empty{padding:54px 30px;text-align:center;color:var(--ink-soft)}
+.empty .big{font-family:var(--disp);font-weight:600;font-size:17px;color:var(--ink);margin-bottom:6px}
+.empty p{font-size:13px;max-width:420px;margin:0 auto}
+
+.sheet-wrap{padding:18px;background:var(--card-deep);transition:background .25s}
+.sheet{background:var(--sheet);color:var(--ink);border:1px solid var(--line);box-shadow:var(--shadow);padding:34px 38px;font-family:var(--mono);font-size:12.3px;line-height:1.62;white-space:pre-wrap;word-wrap:break-word;min-height:300px;max-height:680px;overflow:auto;transition:background .25s}
+
+.stories{padding:18px;display:flex;flex-direction:column;gap:14px;max-height:680px;overflow:auto}
+.story{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.story-role{font-family:var(--disp);font-weight:600;font-size:14px;padding:11px 14px;background:var(--field);border-bottom:1px solid var(--line)}
+.story dl{display:grid;grid-template-columns:108px 1fr}
+.story dt{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.06em;padding:10px 12px;background:var(--card-deep);border-bottom:1px solid var(--line);color:var(--teal)}
+.story dd{font-size:12.8px;padding:10px 14px;border-bottom:1px solid var(--line)}
+.story dt:last-of-type,.story dd:last-of-type{border-bottom:none}
+
+.gt{padding:18px;max-height:680px;overflow:auto}
+.gt h3{font-family:var(--disp);font-size:14px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+.gt ul{list-style:none;margin-bottom:20px}
+.gt li{font-size:13px;padding:9px 12px;border:1px solid var(--line);border-left:4px solid var(--amber);border-radius:6px;margin-bottom:7px;background:var(--card)}
+.gt .tips li{border-left-color:var(--teal)}
+
+/* ================================================================
+   ATS SCORE
+   ================================================================ */
+.score-card{margin-top:18px;padding:16px}
+.score-top{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px}
+.score-label{font-family:var(--disp);font-weight:600;font-size:15px}
+.score-overall{font-family:var(--disp);font-weight:700;font-size:34px}
+.score-overall small{font-size:15px;color:var(--ink-soft);font-weight:500}
+.sub{margin-bottom:9px}
+.sub-row{display:flex;justify-content:space-between;font-family:var(--mono);font-size:11.5px;margin-bottom:3px;color:var(--ink-soft)}
+.bar{height:9px;background:var(--card-deep);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:5px;width:0;transition:width .7s ease}
+.g{background:var(--green)}.y{background:var(--amber)}.r{background:var(--red)}
+.tg{color:var(--green)}.ty{color:var(--amber)}.tr{color:var(--red)}
+
+/* ================================================================
+   TRACKER TABLE
+   ================================================================ */
+.tracker{margin-top:30px}
+.tracker-head{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px}
+.tracker-head h2{font-family:var(--disp);font-size:19px;font-weight:700}
+.tracker-head .hint{font-family:var(--mono);font-size:11px;color:var(--ink-soft)}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-size:13px}
+th{font-family:var(--mono);font-size:10.5px;letter-spacing:.07em;text-align:left;padding:10px 12px;background:var(--header-bg);color:var(--header-soft);font-weight:500}
+td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:middle}
+tr.rejected td{opacity:.55;text-decoration:line-through}
+tr.rejected td.st,tr.rejected td:last-child{text-decoration:none}
+.pill{display:inline-block;font-family:var(--mono);font-size:11px;font-weight:600;padding:3px 9px;border-radius:20px}
+select.status{font-family:var(--body);font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.row-del{background:transparent;border:none;color:var(--red);font-size:12px;font-family:var(--mono);padding:4px 6px}
+.row-del:hover{text-decoration:underline}
+.empty-row td{text-align:center;color:var(--ink-soft);font-family:var(--mono);font-size:12px;padding:22px}
+
+footer{max-width:1240px;margin:0 auto;padding:0 28px 40px;font-family:var(--mono);font-size:11px;color:var(--ink-soft)}
+
+/* ================================================================
+   PRINT — resume sheet only
+   ================================================================ */
+@media print{
+  body *{visibility:hidden}
+  #sheet,#sheet *{visibility:visible}
+  #sheet{position:absolute;left:0;top:0;width:100%;max-height:none;border:none;box-shadow:none;padding:0;font-size:12px;background:#fff;color:#000}
+}
+</style>
+</head>
+<body>
+
+<!-- ================= HEADER ================= -->
+<header>
+  <div class="head-inner">
+    <div class="brand-lockup">
+      <!-- SVG logo: paper sheet, highlighter swipe, ATS checkmark -->
+      <svg class="logo" width="46" height="46" viewBox="0 0 46 46" role="img" aria-label="Resume Tracker AI logo">
+        <rect x="7" y="4" width="30" height="38" rx="4" fill="none" stroke="#f4f6f4" stroke-width="2.4"/>
+        <line x1="13" y1="13" x2="31" y2="13" stroke="#f4f6f4" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+        <rect x="12" y="18.6" width="20" height="4.8" rx="2.4" fill="#ffd84d"/>
+        <line x1="13" y1="29" x2="27" y2="29" stroke="#f4f6f4" stroke-width="2" stroke-linecap="round" opacity=".55"/>
+        <circle cx="33.5" cy="34.5" r="9.5" fill="#ffd84d"/>
+        <path d="M29.4 34.6l2.8 2.9 5-5.6" fill="none" stroke="#15181c" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div>
+        <div class="brand">Resume Tracker AI<span class="dot">.</span></div>
+        <div class="tag">ATS resume builder · STAR method · application tracker</div>
+      </div>
+    </div>
+
+    <!-- Light / dark theme toggle -->
+    <button class="theme-toggle" id="theme-toggle" aria-pressed="false" aria-label="Switch to dark theme">
+      <span id="theme-label">LIGHT</span>
+      <span class="switch" aria-hidden="true"></span>
+    </button>
+  </div>
+</header>
+
+<main>
+  <div class="grid">
+
+    <!-- ================= LEFT: INPUTS ================= -->
+    <section aria-label="Inputs">
+
+      <!-- STEP 1 — resume: file upload, portfolio URL, or paste -->
+      <div class="panel step">
+        <div class="step-head">
+          <div class="step-num">1</div>
+          <div class="step-title"><em>Your current resume</em></div>
+        </div>
+        <div class="step-sub">Upload a file, link your portfolio, or paste the text — even if it's old or just a list of jobs and dates.</div>
+
+        <div class="intake">
+          <!-- Drag-and-drop / click-to-browse zone -->
+          <div class="dropzone" id="dropzone" role="button" tabindex="0"
+               aria-label="Upload resume file. Accepts PDF, DOCX, DOC and TXT.">
+            <svg class="dz-icon" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
+            </svg>
+            <span class="dz-main">Drop your resume here or click to browse</span>
+            <span class="dz-sub">.pdf · .docx · .doc · .txt — parsed in your browser, nothing is uploaded to a server</span>
+            <span class="dz-file" id="dz-file"></span>
+            <input type="file" id="file-input" accept=".pdf,.docx,.doc,.txt" hidden>
+          </div>
+
+          <div class="or-rule">OR LINK</div>
+
+          <!-- Portfolio / personal-site URL as an alternative source -->
+          <div class="url-row">
+            <input type="url" id="portfolio-url" placeholder="https://your-portfolio-site.com" aria-label="Portfolio or personal website URL">
+            <button class="btn-ghost" id="btn-portfolio">Pull content</button>
+          </div>
+
+          <div class="or-rule">OR PASTE</div>
+        </div>
+
+        <textarea id="in-resume" rows="8" placeholder="JAYDEEP R.
+Garden Grove, CA · email · phone · LinkedIn
+
+QUALITY ENGINEER — Becton Dickinson ...
+- Led IQ/OQ/PQ validation for ...
+EDUCATION: MS Engineering Management, UT Arlington ..."></textarea>
+      </div>
+
+      <!-- STEP 2 — extras -->
+      <div class="panel step">
+        <div class="step-head">
+          <div class="step-num">2</div>
+          <div class="step-title"><em>Anything extra</em> (not on your resume)</div>
+        </div>
+        <div class="step-sub">Skills, tools, software, courses, certifications, projects, or wins. If nothing, write: Nothing to add.</div>
+        <textarea id="in-extra" rows="4" placeholder="CATIA V6 macros project, AI for Workplace course, portfolio site, Six Sigma coursework ..."></textarea>
+      </div>
+
+      <!-- STEP 3 — job posting: URL fetch or paste -->
+      <div class="panel step">
+        <div class="step-head">
+          <div class="step-num">3</div>
+          <div class="step-title"><em>The job you're applying for</em></div>
+        </div>
+        <div class="step-sub">Paste a job-posting link and fetch it, or paste the full description below.</div>
+
+        <div class="intake">
+          <div class="url-row">
+            <input type="url" id="job-url" placeholder="https://careers.company.com/job/12345" aria-label="Job posting URL">
+            <button class="btn-ghost" id="btn-fetch-job">Fetch description</button>
+          </div>
+          <div class="or-rule">OR PASTE</div>
+        </div>
+
+        <textarea id="in-job" rows="8" placeholder="Quality Engineer II — Edwards Lifesciences, Irvine, CA
+Responsibilities: ...
+Requirements: ISO 13485, CAPA, validation protocols ..."></textarea>
+      </div>
+
+      <div class="gen-row">
+        <button class="btn-main" id="btn-gen">Generate ATS resume</button>
+        <span class="status-msg" id="status" role="status"></span>
+      </div>
+
+      <!-- ATS score card -->
+      <div class="panel score-card" id="score-card" hidden>
+        <div class="score-top">
+          <span class="score-label">ATS match score</span>
+          <span class="score-overall" id="score-overall">—</span>
+        </div>
+        <div id="score-bars"></div>
+      </div>
+    </section>
+
+    <!-- ================= RIGHT: OUTPUT ================= -->
+    <section class="panel" aria-label="Generated output">
+      <div class="out-head">
+        <div class="tabs" role="tablist">
+          <button class="tab" role="tab" aria-selected="true" data-tab="resume">Resume</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="star">STAR stories</button>
+          <button class="tab" role="tab" aria-selected="false" data-tab="gaps">Gaps &amp; tips</button>
+        </div>
+        <div class="out-actions">
+          <button class="btn-ghost" id="btn-copy" hidden>Copy</button>
+          <button class="btn-ghost" id="btn-dl" hidden>Download .txt</button>
+          <button class="btn-ghost" id="btn-print" hidden>Print / PDF</button>
+        </div>
+      </div>
+
+      <div id="view-resume">
+        <div class="empty" id="empty-state">
+          <div class="big">No resume generated yet</div>
+          <p>Fill in steps 1–3 and select <strong>Generate ATS resume</strong>. The output uses standard headings, dash bullets, and the job posting's own keywords — with each bullet built on the STAR method.</p>
+        </div>
+        <div class="sheet-wrap" hidden id="sheet-wrap"><div class="sheet" id="sheet" tabindex="0"></div></div>
+      </div>
+
+      <div id="view-star" hidden><div class="stories" id="stories"></div></div>
+
+      <div id="view-gaps" hidden>
+        <div class="gt">
+          <h3>📌 Gaps to address in your cover letter or interview</h3>
+          <ul id="gaps-list"></ul>
+          <h3>💡 3 quick tips to strengthen this application</h3>
+          <ul class="tips" id="tips-list"></ul>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ================= TRACKER ================= -->
+  <section class="tracker" aria-label="Application tracker">
+    <div class="tracker-head">
+      <h2>Application tracker</h2>
+      <span class="hint">Rows are added automatically on each generation · stored for this session</span>
+    </div>
+    <table>
+      <thead><tr><th>Date</th><th>Company</th><th>Job title</th><th>ATS score</th><th>Status</th><th></th></tr></thead>
+      <tbody id="tracker-body">
+        <tr class="empty-row"><td colspan="6">Nothing tracked yet — generate a resume to add your first application.</td></tr>
+      </tbody>
+    </table>
+  </section>
+</main>
+
+<footer>Always double-check the output before submitting — it's your resume, and you're responsible for it. Tailor it once per job application: a tailored resume beats a generic one every time.</footer>
+
+<script>
+(function(){
+"use strict";
+
+/* ==================================================================
+   APP STATE & SHARED HELPERS
+   ================================================================== */
+var state = {
+  result: null,          // last generation result (parsed JSON)
+  apps: [],              // tracker rows (in-memory for this session)
+  tab: "resume",         // active output tab
+  theme: "light"
+};
+var $ = function(id){ return document.getElementById(id); };
+
+var STATUSES = ["Interested","Applied","Recruiter Screen","Interview Scheduled",
+  "Technical Interview","Final Interview","Offer","Accepted","Rejected","Withdrawn"];
+
+function setStatus(msg, isErr){
+  var el = $("status");
+  el.textContent = msg;
+  el.className = "status-msg" + (isErr ? " err" : "");
+}
+function clamp(v){ v = Math.round(Number(v) || 0); return Math.max(0, Math.min(100, v)); }
+function colorClass(v){ return v >= 80 ? "g" : v >= 60 ? "y" : "r"; }
+function textClass(v){ return v >= 80 ? "tg" : v >= 60 ? "ty" : "tr"; }
+
+/* ==================================================================
+   MODULE: Theme
+   Light/dark toggle. Initial theme follows the OS preference;
+   the choice is kept in memory for the session.
+   ================================================================== */
+var Theme = (function(){
+  function apply(name){
+    state.theme = name;
+    document.documentElement.setAttribute("data-theme", name);
+    var btn = $("theme-toggle");
+    $("theme-label").textContent = name.toUpperCase();
+    btn.setAttribute("aria-pressed", name === "dark" ? "true" : "false");
+    btn.setAttribute("aria-label", "Switch to " + (name === "dark" ? "light" : "dark") + " theme");
+  }
+  function init(){
+    var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    apply(prefersDark ? "dark" : "light");
+    $("theme-toggle").addEventListener("click", function(){
+      apply(state.theme === "dark" ? "light" : "dark");
+    });
+  }
+  return { init: init };
+})();
+
+/* ==================================================================
+   MODULE: FileIntake
+   Drag-and-drop + click-to-browse upload for .pdf / .docx / .doc / .txt.
+   All parsing happens client-side:
+     .txt  -> FileReader
+     .pdf  -> pdf.js text extraction, page by page
+     .docx -> mammoth raw-text extraction
+     .doc  -> attempted via mammoth; legacy binary .doc usually cannot
+              be parsed in-browser, so a graceful fallback message is shown.
+   Extracted text is written into the Step 1 textarea.
+   ================================================================== */
+var FileIntake = (function(){
+  var ACCEPTED = ["pdf","docx","doc","txt"];
+
+  function ext(name){ return (name.split(".").pop() || "").toLowerCase(); }
+
+  function note(msg, isErr){
+    var el = $("dz-file");
+    el.textContent = msg;
+    el.className = "dz-file" + (isErr ? " err" : "");
+  }
+
+  async function parseTxt(file){
+    return await file.text();
+  }
+
+  async function parsePdf(file){
+    if (!window.pdfjsLib) throw new Error("PDF parser failed to load");
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    var buf = await file.arrayBuffer();
+    var pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    var out = [];
+    for (var p = 1; p <= pdf.numPages; p++){
+      var page = await pdf.getPage(p);
+      var tc = await page.getTextContent();
+      out.push(tc.items.map(function(it){ return it.str; }).join(" "));
+    }
+    return out.join("\n\n");
+  }
+
+  async function parseDocx(file){
+    if (!window.mammoth) throw new Error("DOCX parser failed to load");
+    var buf = await file.arrayBuffer();
+    var res = await mammoth.extractRawText({ arrayBuffer: buf });
+    return res.value || "";
+  }
+
+  async function handleFile(file){
+    var e = ext(file.name);
+    if (ACCEPTED.indexOf(e) === -1){
+      note("Unsupported type ." + e + " — use .pdf, .docx, .doc, or .txt", true);
+      return;
+    }
+    note("Reading " + file.name + " …");
+    try{
+      var text = "";
+      if (e === "txt")       text = await parseTxt(file);
+      else if (e === "pdf")  text = await parsePdf(file);
+      else                   text = await parseDocx(file);   // .docx and .doc both go to mammoth
+
+      text = (text || "").replace(/[ \t]+\n/g, "\n").trim();
+      if (!text) throw new Error("No readable text found");
+
+      $("in-resume").value = text;
+      note("✓ " + file.name + " — " + text.length.toLocaleString() + " characters extracted");
+    }catch(err){
+      console.error(err);
+      if (e === "doc"){
+        // Legacy binary .doc has no reliable in-browser parser.
+        note("Legacy .doc files can't be parsed in the browser — re-save it as .docx or paste the text below.", true);
+      } else {
+        note("Couldn't read " + file.name + " — " + (err.message || "unknown error") + ". Paste the text below instead.", true);
+      }
+    }
+  }
+
+  function init(){
+    var dz = $("dropzone");
+    var input = $("file-input");
+
+    // click / keyboard opens the file picker
+    dz.addEventListener("click", function(){ input.click(); });
+    dz.addEventListener("keydown", function(ev){
+      if (ev.key === "Enter" || ev.key === " "){ ev.preventDefault(); input.click(); }
+    });
+    input.addEventListener("change", function(){
+      if (input.files && input.files[0]) handleFile(input.files[0]);
+      input.value = ""; // allow re-selecting the same file
+    });
+
+    // drag-and-drop
+    ["dragenter","dragover"].forEach(function(evt){
+      dz.addEventListener(evt, function(ev){ ev.preventDefault(); dz.classList.add("dragging"); });
+    });
+    ["dragleave","drop"].forEach(function(evt){
+      dz.addEventListener(evt, function(ev){ ev.preventDefault(); dz.classList.remove("dragging"); });
+    });
+    dz.addEventListener("drop", function(ev){
+      var f = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
+      if (f) handleFile(f);
+    });
+  }
+  return { init: init };
+})();
+
+/* ==================================================================
+   MODULE: UrlFetch
+   Fetches readable text from a URL (job posting or portfolio site)
+   via OUR backend: POST /api/fetch-url. The server tries a direct
+   page fetch first (no browser CORS limits server-side), then falls
+   back to Claude's web-search tool for JS-rendered pages. The
+   Anthropic API key lives only on the server.
+   ================================================================== */
+var UrlFetch = (function(){
+  async function fetchPage(url, kind){
+    var response = await fetch("/api/fetch-url", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: url, kind: kind })
+    });
+    var data = await response.json().catch(function(){ return {}; });
+    if (!response.ok) throw new Error(data.error || ("Server error " + response.status));
+    if (!data.text) throw new Error("No readable content returned");
+    return data.text;
+  }
+
+  function wire(btnId, inputId, targetId, kind, busyMsg, doneMsg){
+    $(btnId).addEventListener("click", async function(){
+      var url = $(inputId).value.trim();
+      if (!/^https?:\/\//i.test(url)){
+        setStatus("Enter a full URL starting with http:// or https://", true);
+        return;
+      }
+      var btn = $(btnId);
+      btn.disabled = true;
+      setStatus(busyMsg);
+      try{
+        var text = await fetchPage(url, kind);
+        $(targetId).value = text;
+        setStatus(doneMsg + " Review and edit it before generating.");
+      }catch(err){
+        console.error(err);
+        setStatus("Couldn't fetch that page — " + (err.message || "unknown error") +
+          ". Some sites block automated access (LinkedIn, Workday logins). Paste the text manually instead.", true);
+      }finally{
+        btn.disabled = false;
+      }
+    });
+  }
+
+  function init(){
+    wire("btn-fetch-job", "job-url", "in-job", "job",
+      "Fetching the job posting…", "Job description pulled in.");
+    wire("btn-portfolio", "portfolio-url", "in-resume", "portfolio",
+      "Pulling content from your portfolio…", "Portfolio content pulled into step 1.");
+  }
+  return { init: init };
+})();
+
+/* ==================================================================
+   MODULE: Generator
+   Sends the three inputs to OUR backend: POST /api/generate. The
+   ATS prompt (handout rules + STAR/Reflection) and the Anthropic
+   API key live server-side in api/generate.js; the browser receives
+   already-parsed JSON.
+   ================================================================== */
+var Generator = (function(){
+  async function generate(){
+    var resume = $("in-resume").value.trim();
+    var extra  = $("in-extra").value.trim() || "Nothing to add.";
+    var job    = $("in-job").value.trim();
+
+    if (!resume || !job){
+      setStatus("Step 1 (resume) and step 3 (job posting) are both required.", true);
+      return;
+    }
+
+    var btn = $("btn-gen");
+    btn.disabled = true;
+    setStatus("Analyzing the posting and writing your tailored resume…");
+
+    try{
+      var response = await fetch("/api/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ resume: resume, extra: extra, job: job })
+      });
+      var result = await response.json().catch(function(){ return {}; });
+      if (!response.ok) throw new Error(result.error || ("Server error " + response.status));
+      if (!result.resume_text) throw new Error("Malformed result from server");
+
+      state.result = result;
+      Renderer.render(result);
+      Tracker.add(result);
+      setStatus("Done. Review every line before you use it.");
+    }catch(err){
+      console.error(err);
+      setStatus("Generation failed — " + (err && err.message ? err.message : "unknown error") +
+        ". Try again, or shorten very long inputs.", true);
+    }finally{
+      btn.disabled = false;
+    }
+  }
+
+  function init(){ $("btn-gen").addEventListener("click", generate); }
+  return { init: init };
+})();
+
+/* ==================================================================
+   MODULE: Renderer
+   Paints the resume sheet, STAR stories, gaps & tips, and ATS score.
+   Also owns the output tabs and copy/download/print actions.
+   ================================================================== */
+var Renderer = (function(){
+  function syncActions(){
+    var show = !!state.result && state.tab === "resume";
+    $("btn-copy").hidden = $("btn-dl").hidden = $("btn-print").hidden = !show;
+  }
+
+  function fillList(id, items){
+    var el = $(id);
+    el.innerHTML = "";
+    items.forEach(function(t){
+      var li = document.createElement("li");
+      li.textContent = t;
+      el.appendChild(li);
+    });
+  }
+
+  function render(r){
+    /* resume sheet */
+    $("empty-state").hidden = true;
+    $("sheet-wrap").hidden = false;
+    $("sheet").textContent = r.resume_text || "";
+    syncActions();
+
+    /* STAR stories */
+    var sEl = $("stories");
+    sEl.innerHTML = "";
+    (r.star_stories || []).forEach(function(st){
+      var card = document.createElement("div");
+      card.className = "story";
+      card.innerHTML = '<div class="story-role"></div><dl>' +
+        ["SITUATION","TASK","ACTION","RESULT","REFLECTION"]
+          .map(function(k){ return "<dt>" + k + "</dt><dd></dd>"; }).join("") +
+        "</dl>";
+      card.querySelector(".story-role").textContent = st.role || "Role";
+      var dds = card.querySelectorAll("dd");
+      ["situation","task","action","result","reflection"].forEach(function(k, i){
+        dds[i].textContent = st[k] || "—";
+      });
+      sEl.appendChild(card);
+    });
+    if (!sEl.children.length){
+      sEl.innerHTML = '<div class="empty"><p>No STAR stories returned for this generation.</p></div>';
+    }
+
+    /* gaps & tips */
+    fillList("gaps-list", r.gaps && r.gaps.length ? r.gaps :
+      ["No significant gaps detected — your background covers the posting's stated requirements."]);
+    fillList("tips-list", r.tips || []);
+
+    /* ATS score */
+    var ats = r.ats || {};
+    var overall = clamp(ats.overall);
+    $("score-card").hidden = false;
+    $("score-overall").innerHTML = overall + "<small>/100</small>";
+    $("score-overall").className = "score-overall " + textClass(overall);
+    var bars = $("score-bars");
+    bars.innerHTML = "";
+    [["Skills match","skills"],["Experience match","experience"],
+     ["Keywords match","keywords"],["Education match","education"]].forEach(function(pair){
+      var v = clamp(ats[pair[1]]);
+      var d = document.createElement("div");
+      d.className = "sub";
+      d.innerHTML = '<div class="sub-row"><span>' + pair[0] + '</span><span>' + v +
+        '%</span></div><div class="bar"><i class="' + colorClass(v) + '"></i></div>';
+      bars.appendChild(d);
+      requestAnimationFrame(function(){
+        requestAnimationFrame(function(){ d.querySelector("i").style.width = v + "%"; });
+      });
+    });
+  }
+
+  function init(){
+    /* tabs */
+    document.querySelectorAll(".tab").forEach(function(t){
+      t.addEventListener("click", function(){
+        state.tab = t.dataset.tab;
+        document.querySelectorAll(".tab").forEach(function(x){
+          x.setAttribute("aria-selected", x === t ? "true" : "false");
+        });
+        $("view-resume").hidden = state.tab !== "resume";
+        $("view-star").hidden   = state.tab !== "star";
+        $("view-gaps").hidden   = state.tab !== "gaps";
+        syncActions();
+      });
+    });
+
+    /* copy / download / print */
+    $("btn-copy").addEventListener("click", function(){
+      if (!state.result) return;
+      navigator.clipboard.writeText(state.result.resume_text || "").then(
+        function(){ setStatus("Resume copied to clipboard."); },
+        function(){ setStatus("Copy failed — select the text and copy manually.", true); }
+      );
+    });
+    $("btn-dl").addEventListener("click", function(){
+      if (!state.result) return;
+      var name = ((state.result.company || "resume") + "_" + (state.result.job_title || ""))
+        .replace(/[^a-z0-9]+/gi, "_").replace(/^_|_$/g, "");
+      var blob = new Blob([state.result.resume_text || ""], { type: "text/plain" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = (name || "ats_resume") + ".txt";
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(a.href);
+    });
+    $("btn-print").addEventListener("click", function(){ window.print(); });
+  }
+
+  return { init: init, render: render };
+})();
+
+/* ==================================================================
+   MODULE: Tracker
+   In-memory application table: a row per generation, status dropdown
+   across the full pipeline, delete per row.
+   ================================================================== */
+var Tracker = (function(){
+  function add(r){
+    state.apps.push({
+      id: Date.now(),
+      date: new Date().toLocaleDateString(),
+      company: r.company || "—",
+      title: r.job_title || "—",
+      score: clamp(r.ats && r.ats.overall),
+      status: "Interested"
+    });
+    render();
+  }
+
+  function render(){
+    var tb = $("tracker-body");
+    tb.innerHTML = "";
+    if (!state.apps.length){
+      tb.innerHTML = '<tr class="empty-row"><td colspan="6">Nothing tracked yet — generate a resume to add your first application.</td></tr>';
+      return;
+    }
+    state.apps.forEach(function(app){
+      var tr = document.createElement("tr");
+      if (app.status === "Rejected") tr.className = "rejected";
+      var pillStyle = app.score >= 80
+        ? "background:var(--green-bg);color:var(--green)"
+        : app.score >= 60
+          ? "background:var(--amber-bg);color:var(--amber)"
+          : "background:var(--red-bg);color:var(--red)";
+      tr.innerHTML =
+        "<td></td><td></td><td></td>" +
+        '<td><span class="pill" style="' + pillStyle + '">' + app.score + "%</span></td>" +
+        '<td class="st"></td><td></td>';
+      var tds = tr.querySelectorAll("td");
+      tds[0].textContent = app.date;
+      tds[1].textContent = app.company;
+      tds[2].textContent = app.title;
+
+      var sel = document.createElement("select");
+      sel.className = "status";
+      sel.setAttribute("aria-label", "Application status");
+      STATUSES.forEach(function(s){
+        var o = document.createElement("option");
+        o.value = o.textContent = s;
+        if (s === app.status) o.selected = true;
+        sel.appendChild(o);
+      });
+      sel.addEventListener("change", function(){ app.status = sel.value; render(); });
+      tds[4].appendChild(sel);
+
+      var del = document.createElement("button");
+      del.className = "row-del";
+      del.textContent = "delete";
+      del.setAttribute("aria-label", "Delete row");
+      del.addEventListener("click", function(){
+        state.apps = state.apps.filter(function(a){ return a.id !== app.id; });
+        render();
+      });
+      tds[5].appendChild(del);
+
+      tb.appendChild(tr);
+    });
+  }
+
+  return { add: add, render: render };
+})();
+
+/* ==================================================================
+   BOOT
+   ================================================================== */
+Theme.init();
+FileIntake.init();
+UrlFetch.init();
+Generator.init();
+Renderer.init();
+
+})();
+</script>
+</body>
+</html>

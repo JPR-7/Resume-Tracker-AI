@@ -1,0 +1,17 @@
+{
+  "name": "resume-tracker-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "AI-powered ATS resume builder, STAR-method interview prep, and job application tracker.",
+  "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "dev": "vercel dev",
+    "deploy": "vercel --prod"
+  },
+  "devDependencies": {
+    "vercel": "^39.0.0"
+  }
+}
